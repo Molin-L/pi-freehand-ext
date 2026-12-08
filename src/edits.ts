@@ -9,14 +9,14 @@ export interface EditRequest { id: string; op: EditOp; text?: string }
 export type EditPlan = { drafts: ContextEditEntryDraft[]; tokensRemoved: number } | { error: string };
 
 export const EDIT_PARAMS = Type.Object({
-  id: Type.String({ description: "Session entry id to edit, as shown by the meter." }),
+  id: Type.String({ description: "Entry id from the meter or a stub." }),
   op: Type.Union([Type.Literal("omit"), Type.Literal("replace"), Type.Literal("restore")], { description: "omit, replace or restore." }),
-  text: Type.Optional(Type.String({ description: "Replacement text; required for replace." })),
+  text: Type.Optional(Type.String({ description: "Text for replace." })),
 });
 
 export const EDIT_DESCRIPTION =
-  "Edit the context of the next requests: omit or replace an earlier entry by id, or restore its original content. " +
-  "Omitting a tool call also omits its results. The raw history stays on disk.";
+  "Omit, replace or restore an earlier context entry by id. " +
+  "Omitting a tool call also omits its results.";
 
 type Raw = { id: string; type: string; content?: unknown; message?: { role: string; content: unknown; toolCallId?: string; toolName?: string } };
 type Content = NonNullable<ContextEditEntryDraft["replacement"]>["content"];

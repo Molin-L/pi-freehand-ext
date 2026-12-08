@@ -6,15 +6,14 @@ import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent
 import { Type } from "typebox";
 
 export const BASH_PARAMS = Type.Object({
-  command: Type.String({ description: "The bash command to run." }),
-  timeout: Type.Optional(Type.Number({ description: "Seconds before the command's process group is killed; capped at the configured ceiling." })),
-  detach: Type.Optional(Type.Boolean({ description: "Run in the background as a job and return at once with its id, PID and log path." })),
+  command: Type.String({ description: "Bash command." }),
+  timeout: Type.Optional(Type.Number({ description: "Seconds; capped at the ceiling." })),
+  detach: Type.Optional(Type.Boolean({ description: "Run as a background job." })),
 });
 
 export const BASH_DESCRIPTION =
-  "Run a bash command in the working directory and return its combined stdout and stderr followed by its exit status. " +
-  "Set `timeout` in seconds for long commands; set `detach: true` for servers or watchers that must keep running. " +
-  "Large output keeps its first and last parts and points to a file with the full output.";
+  "Run a bash command; returns combined stdout and stderr, then the exit status. " +
+  "Set `timeout` for long commands and `detach` for jobs.";
 
 export interface Jobs {
   start(command: string, cwd: string, logPath: string): { id: string; pid: number; log: string };
