@@ -152,8 +152,15 @@ export default function freehand(pi: ExtensionAPI): void {
     overflows += 1;
     overflow = policy;
     if (policy === "compact") return undefined; // pi compacts once (D8)
-    ctx.ui.notify("freehand: context overflow with overflow_policy fail; stopping the run", "error");
-    ctx.shutdown();
+    const msg = "freehand: context overflow with overflow_policy fail; stopping the run";
+    ctx.ui.notify(msg, "error");
+    process.exitCode = 1; // the overflow record above is already written (appendFileSync)
+    if (ctx.mode === "tui" || ctx.mode === "rpc") ctx.shutdown();
+    else { // print and json modes bind no shutdown handler, so ctx.shutdown() does nothing there
+      killJobs();
+      process.stderr.write(`${msg}\n`);
+      process.exit(1);
+    }
     return { cancel: true };
   });
 
