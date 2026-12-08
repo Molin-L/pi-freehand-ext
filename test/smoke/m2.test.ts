@@ -107,6 +107,38 @@ for (const api of ["anthropic-messages", "openai-completions"] as const) {
   });
 }
 
+test("context_edit right after an omit sees it: replace on the omitted call's result errors, restore brings the pair back", async () => {
+  const result = resultOf("toolu_0_0");
+  const replace = (es: () => Entry[]) => call("context_edit", { id: result(es).id, op: "replace", text: "new" });
+  const r = await run({ script: [call("bash", { command: "echo x" }), edit(assistantOf("toolu_0_0"), "omit"), replace, edit(result, "restore"), done] });
+  const [, p1, p2, p3, p4] = r.payloads;
+  assert.equal(r.payloads.length, 5);
+  for (const p of r.payloads) assertPaired(p, "anthropic-messages");
+  assert.ok(!JSON.stringify(p2).includes("toolu_0_0"), "omit removed the call and its result");
+  assert.deepEqual(p3!.messages.slice(0, p2!.messages.length).map(strip), p2!.messages.map(strip), "the replace changes nothing");
+  const err = toolResultBlock(p3!, "toolu_2_0");
+  assert.equal(err?.is_error, true);
+  assert.match(JSON.stringify(err), /is omitted; restore/);
+  assert.equal(strip(toolResultBlock(p4!, "toolu_0_0")), strip(toolResultBlock(p1!, "toolu_0_0")), "restore of the result brings back the pair");
+  assert.ok(p4!.messages.flatMap(blocks).some((b) => b.type === "tool_use" && b.id === "toolu_0_0"));
+});
+
+test("meter: after an omit, later meters report the stub size, not the pre-omit size", async () => {
+  const result = resultOf("toolu_0_0");
+  const r = await run({
+    script: [call("bash", { command: "seq 1 300" }), edit(result, "omit"), call("bash", { command: "echo y" }), done],
+    settings: { freehand: { meter_top_n: 50 } },
+  });
+  const id = result(r.entries).id;
+  const meters = r.entries().filter((e) => e.type === "custom_message").map((e) => String((e as { content?: unknown }).content));
+  const size = (m: string) => Number(new RegExp(`top .*\\b${id} (\\d+(?:\\.\\d+)?k?)`).exec(m)?.[1]?.replace("k", "e3"));
+  assert.equal(meters.length, 3);
+  assert.ok(size(meters[0]!) > 200, `pre-omit size in ${meters[0]}`);
+  assert.ok(size(meters[1]!) < 100 && size(meters[2]!) < 100, `stub size in ${meters[1]} and ${meters[2]}`);
+  const turns = r.log().filter((x) => x.type === "turn");
+  assert.ok((turns[1]!.context_tokens as number) < (turns[0]!.context_tokens as number), "context_tokens drops in the omit turn");
+});
+
 test("context_edit on the first user message is an error and changes nothing", async () => {
   const r = await run({ script: [call("bash", { command: "echo x" }), edit(firstUser, "omit"), done] });
   const [, p1, p2] = r.payloads;

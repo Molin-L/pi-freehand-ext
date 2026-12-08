@@ -113,9 +113,17 @@ export default function freehand(pi: ExtensionAPI): void {
   pi.on("turn_end", (event, ctx) => {
     if (mode !== "on" || !meter || !jobs || !bash || !edits) return undefined;
     turn += 1;
-    entries = event.context.contextEntries;
     const queued = edits.drain(); // D13: drafts apply from the next request
-    for (const d of queued.drafts) meter.forget(d.targetId);
+    // pi commits the drafts after turn_end returns; project them now, as edits.ts does,
+    // so the next context_edit and this meter see the edited context (latest draft wins).
+    const latest = new Map(queued.drafts.map((d) => [d.targetId, d.replacement]));
+    entries = event.context.contextEntries.map((e) => {
+      const r = latest.get(e.sourceEntry.id);
+      if (r === undefined) return e;
+      const base = e.messages[0] ?? (e.sourceEntry as unknown as { message?: object }).message ?? { role: "custom" };
+      return { ...e, messages: (r === null ? [] : [{ ...base, content: r.content }]) as ProjectedSessionEntry["messages"] };
+    });
+    for (const id of latest.keys()) meter.forget(id);
     const msg = event.message;
     const usage = msg.role === "assistant"
       ? { input: msg.usage.input, output: msg.usage.output, cacheRead: msg.usage.cacheRead, cacheWrite: msg.usage.cacheWrite, cost: msg.usage.cost.total }
@@ -124,6 +132,7 @@ export default function freehand(pi: ExtensionAPI): void {
       entries: entries.filter((e) => e.messages.length > 0).map((e) => ({ id: e.sourceEntry.id, messages: e.messages })),
       usage, contextWindow: ctx.model?.contextWindow ?? 0, turn, startedAt, now: Date.now(), jobsRunning: jobs.running(), overflow,
     });
+    for (const id of latest.keys()) meter.forget(id); // re-measure pi's committed projection next turn
     const now = { timeouts: bash.timeoutCount(), jobs: jobs.startedCount() };
     runLog?.append({ // D36
       type: "turn", ts: new Date().toISOString(), session_id: sessionId, turn,
