@@ -6,7 +6,7 @@ A [pi](https://pi.dev) extension that brings the [FreeHand](https://github.com/m
 
 ## Why
 
-Most harnesses make decisions for the model: the prompt sets the method, fixed timeouts set how commands run, and compaction decides what the model keeps. The [FreeHand paper](https://arxiv.org/abs/2612.02442) reports that frontier models do better with fewer presets: a mean gain of 5.1 points at 49% lower cost across 11 settings. freehand-ext adds that behavior to pi as one extension, so pi, its sessions and the nightshift RPC contract stay as they are.
+Most harnesses make decisions for the model: the prompt sets the method, fixed timeouts set how commands run, and compaction decides what the model keeps. The [FreeHand paper](https://arxiv.org/abs/2612.02442) reports that frontier models do better with fewer presets: a mean gain of 5.1 points at 49% lower cost across 11 settings. freehand-ext adds that behavior to pi as one extension, so pi, its sessions and the pi RPC contract stay as they are.
 
 ## What it does (when the mode is on)
 
@@ -26,11 +26,11 @@ When the mode is off, the extension has no effect. Provider requests are byte-id
 - Providers: Anthropic, OpenAI
 - Frontier models only. Lower-tier models should keep the default pi setup.
 
-> **Safety:** the extension adds no sandbox. Use it only in nightshift sandboxes or trusted folders.
+> **Safety:** the extension adds no sandbox. Use it only in sandboxes or trusted folders.
 
 ## Usage
 
-Turn the mode on or off with a CLI flag, a slash command, or the `mode` settings key. Nightshift selects the mode for each run through the settings key.
+Turn the mode on or off with a CLI flag, a slash command, or the `mode` settings key. An unattended runner selects the mode for each run through the settings key.
 
 ## Configuration
 
@@ -48,7 +48,7 @@ One settings file. A project-level file overrides the global file.
 
 ## Evaluation
 
-The decision to make it a default depends on an A/B test (default pi vs. freehand-ext, same model, same tasks) on 30 to 50 nightshift tasks, not on the paper's numbers. Arm B is adopted for a model if its pass rate is at most 2 points lower and its cost is at most 0.8× arm A.
+The decision to make it a default depends on an A/B test (default pi vs. freehand-ext, same model, same tasks) on 30 to 50 milestone tasks, not on the paper's numbers. Arm B is adopted for a model if its pass rate is at most 2 points lower and its cost is at most 0.8× arm A.
 
 ## References
 
