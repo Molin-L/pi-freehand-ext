@@ -6,8 +6,8 @@
 //     and answers 400 with a provider-shaped error when the pairing is broken,
 //   - simulates prompt caching: cached tokens = longest common prefix (in
 //     messages/input items, plus system+tools) with the previous request, chars/4,
-//   - scripts the model: if the last input item is a user prompt, call `bash`
-//     with the prompt's `RUN:<cmd>` (default `echo spike`); otherwise answer text.
+//   - scripts the model: if the last input item is user text holding `RUN:<cmd>`,
+//     call `bash` with <cmd>; otherwise answer text (so a meter never loops).
 // Usage: node spike/mock-provider.mjs [port]   (default 47811); GET /reset clears the cache simulation.
 import { appendFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -171,7 +171,7 @@ createServer((req, res) => {
 		}
 		const prompt = lastIsUserPrompt(kind, body);
 		const run = prompt?.match(/RUN:(.+)$/m)?.[1]?.trim();
-		const toolCmd = prompt !== null && !/NOTOOL/.test(prompt) ? (run ?? "echo spike") : null;
+		const toolCmd = run ?? null;
 		const text = `mock reply ${seq}`;
 		(kind === "anthropic" ? anthropicStream : openaiStream)(res, body.model, text, toolCmd, usage);
 	});
