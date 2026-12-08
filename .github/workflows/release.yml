@@ -17,6 +17,10 @@
 # GITHUB_TOKEN do not fire workflows — so the CI-created tag can never
 # trigger a second build.
 #
+# npm: publish.sh publishes pi-freehand-ext with npm trusted publishing
+# (OIDC, `id-token: write`, no stored token) — production under dist-tag
+# `latest`, dev tags under `next`. See docs/RELEASING.md for the manual setup.
+#
 # Optional secrets: MYCI_NOTIFY_WEBHOOK (+ MYCI_NOTIFY_STYLE var) for
 # notifications.
 # ============================================================
@@ -33,6 +37,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  id-token: write   # npm trusted publishing (OIDC)
 
 jobs:
   # ---------- dev-release tag: checks run inline ----------
@@ -43,6 +48,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
       - name: Build and test
         run: |
           chmod +x ci/scripts/*.sh
@@ -62,11 +71,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
       - name: Changelog, package, release, publish
         run: |
           chmod +x ci/scripts/*.sh
           ci/scripts/gen_changelog.sh
           ci/scripts/build.sh          # dev artifacts are built here; the check job's build is a gate, not a hand-off
+          export RELEASE_VERSION="${{ github.ref_name }}"
           ci/scripts/package.sh
           ci/scripts/create_release.sh
           ci/scripts/publish.sh
@@ -94,6 +108,10 @@ jobs:
           # merge ref; full history so tags and the changelog range resolve.
           ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
       - name: Tag, package, release, publish
         run: |
           chmod +x ci/scripts/*.sh
