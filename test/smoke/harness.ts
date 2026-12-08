@@ -18,7 +18,7 @@ export type RunPiOptions = {
   /** Extra CLI args, placed before the prompt. Default prompt: "go". */
   args?: string[];
   env?: Record<string, string>;
-  /** Contents of global (<agentDir>/freehand.json) and project (<cwd>/.pi/freehand.json) settings. */
+  /** `freehand` objects written to global (<agentDir>/settings.json) and project (<cwd>/.pi/settings.json) pi settings (D5). */
   settings?: { global?: unknown; project?: unknown };
   api?: FakeApi;
   prompt?: string;
@@ -43,10 +43,10 @@ export async function runPi(opts: RunPiOptions): Promise<RunPiResult> {
   for (const dir of [agentDir, sessionDir, cwd]) mkdirSync(dir, { recursive: true });
   const capture = join(tmp, "capture.jsonl");
 
-  if (opts.settings?.global !== undefined) writeFileSync(join(agentDir, "freehand.json"), JSON.stringify(opts.settings.global));
+  if (opts.settings?.global !== undefined) writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ freehand: opts.settings.global }));
   if (opts.settings?.project !== undefined) {
     mkdirSync(join(cwd, ".pi"), { recursive: true });
-    writeFileSync(join(cwd, ".pi", "freehand.json"), JSON.stringify(opts.settings.project));
+    writeFileSync(join(cwd, ".pi", "settings.json"), JSON.stringify({ freehand: opts.settings.project }));
   }
 
   const server = await startFakeServer(opts.script, api);

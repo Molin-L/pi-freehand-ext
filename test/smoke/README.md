@@ -14,8 +14,9 @@ to 1.0.0 in devDependencies) in `--print` mode against a scripted fake model.
   needed.
 - `harness.ts` exports `runPi()`. Each run gets fresh temp dirs for
   `PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR` and the working dir,
-  sets `PI_OFFLINE=1`, and can write a global (`<agentDir>/freehand.json`) and
-  a project (`<cwd>/.pi/freehand.json`) settings file.
+  sets `PI_OFFLINE=1`, and can write a `freehand` object into the global (`<agentDir>/settings.json`)
+  and the project (`<cwd>/.pi/settings.json`) pi settings. pi reads project
+  settings only for a trusted project, so tests that use them pass `--approve`.
 
 Run with `npm run test:smoke`.
 

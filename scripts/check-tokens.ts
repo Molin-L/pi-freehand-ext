@@ -1,8 +1,9 @@
 // Token budget (D25): estimated tokens (ceil(chars / 4)) of src/prompt.md must
-// stay under 600, and the prompt must have at most 250 words. F7 and F10 add
-// the tool schemas to this count.
+// stay under 600, and the prompt must have at most 250 words. The bash schema
+// and description count toward the same limit (F7); F10 adds context_edit.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { BASH_DESCRIPTION, BASH_PARAMS } from "../src/bash.ts";
 
 const TOKEN_LIMIT = 600;
 const WORD_LIMIT = 250;
@@ -11,13 +12,16 @@ const promptPath = join(import.meta.dirname, "..", "src", "prompt.md");
 const prompt = existsSync(promptPath) ? readFileSync(promptPath, "utf8") : "";
 const tokens = Math.ceil(prompt.length / 4);
 const words = prompt.split(/\s+/).filter((w) => w !== "").length;
+const bashTokens = Math.ceil((JSON.stringify(BASH_PARAMS).length + BASH_DESCRIPTION.length) / 4);
+const total = tokens + bashTokens;
 
-console.log(`src/prompt.md: ${tokens} estimated tokens (limit < ${TOKEN_LIMIT}), ${words} words (limit <= ${WORD_LIMIT})`);
-console.log(`total: ${tokens} estimated tokens`);
+console.log(`src/prompt.md: ${tokens} estimated tokens, ${words} words (limit <= ${WORD_LIMIT})`);
+console.log(`bash schema + description: ${bashTokens} estimated tokens`);
+console.log(`total: ${total} estimated tokens (limit < ${TOKEN_LIMIT})`);
 
 let failed = false;
-if (tokens >= TOKEN_LIMIT) {
-  console.error(`FAIL: ${tokens} estimated tokens, limit is < ${TOKEN_LIMIT}`);
+if (total >= TOKEN_LIMIT) {
+  console.error(`FAIL: ${total} estimated tokens, limit is < ${TOKEN_LIMIT}`);
   failed = true;
 }
 if (words > WORD_LIMIT) {
