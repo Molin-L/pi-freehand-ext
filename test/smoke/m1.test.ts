@@ -34,7 +34,8 @@ test("mode on via project settings: first payload has the rendered prompt only a
   const first = anthropic(r)[0]!;
   assert.equal(systemText(first), renderPrompt(DEFAULTS, { cwd: r.cwd }));
   assert.deepEqual(toolNames(first), ["bash", "context_edit"]);
-  assert.deepEqual(runLogRecords(r).map((x) => [x.type, x.from, x.to, x.source]), [["mode", "off", "on", "project"]]);
+  const turn = ["turn", undefined, undefined, undefined];
+  assert.deepEqual(runLogRecords(r).map((x) => [x.type, x.from, x.to, x.source]), [["mode", "off", "on", "project"], turn, turn]);
 });
 
 test("bash timeout: `timeout: 1` on `sleep 5` returns a timeout result in the next payload", { timeout: 30_000 }, async () => {
@@ -89,7 +90,8 @@ test("/freehand off mid-session restores the previous tools and prompt and logs 
   const builtinBashLines = ["- bash: Execute bash commands (ls, grep, find, etc.)\n", "- You can inspect PI_* environment variables for current model and session details.\n"];
   const expected = builtinBashLines.reduce((s, line) => s.replace(line, ""), systemText(anthropic(off)[0]!));
   assert.equal(systemText(after).split(r.cwd).join("<cwd>"), expected.split(off.cwd).join("<cwd>"));
-  assert.deepEqual(runLogRecords(r).map((x) => [x.from, x.to, x.source]), [["off", "on", "flag"], ["on", "off", "command"]]);
+  const turn = ["turn", undefined, undefined, undefined];
+  assert.deepEqual(runLogRecords(r).map((x) => [x.type, x.from, x.to, x.source]), [["mode", "off", "on", "flag"], turn, turn, ["mode", "on", "off", "command"]]);
 });
 
 test("a detached `sleep 60` job is gone after pi exits", async () => {
