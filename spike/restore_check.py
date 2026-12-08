@@ -7,8 +7,13 @@ tool call) and R1 (its result) unedited as the baseline (the last pre-edit
 request; in the first one R1 is the tail message and carries Anthropic's moving
 `cache_control` breakpoint), then for every later request prints whether the
 A1/R1 JSON bytes equal the baseline.
+
+With a path argument it reads a live capture instead (spike/out/omit-restore.jsonl
+written by capture.ts): `#n` is then the payload's index in that file, and `err`
+is the next assistant message's error (provider error or connection error).
 """
 import json
+import sys
 from pathlib import Path
 
 OUT = Path(__file__).parent / "out" / "mock-requests.jsonl"
@@ -34,8 +39,24 @@ def find(kind, items):
     return None, None
 
 
+def live_rows(path):
+    rows, cur = [], None
+    for line in Path(path).read_text().splitlines():
+        r = json.loads(line)
+        if r["kind"] == "payload":
+            p = r["payload"]
+            cur = {"seq": len(rows), "kind": "openai" if "input" in p else "anthropic", "error": None, "body": p}
+            rows.append(cur)
+        elif r["kind"] == "assistant" and cur is not None and r.get("errorMessage"):
+            cur["error"] = r["errorMessage"]
+    return rows
+
+
 def main():
-    rows = [json.loads(l) for l in OUT.read_text().splitlines()]
+    if len(sys.argv) > 1:
+        rows = live_rows(sys.argv[1])
+    else:
+        rows = [json.loads(l) for l in OUT.read_text().splitlines()]
     for kind in ("anthropic", "openai"):
         rs = [r for r in rows if r["kind"] == kind]
         base = None
