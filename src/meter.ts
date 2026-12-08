@@ -1,5 +1,5 @@
-// Meter (FR-6, D19, D35): entry sizes are chars/4, memoized per entry id;
-// cost and cached share accumulate from assistant `usage` across turns.
+// Meter (FR-6, D19): entry sizes are chars/4, memoized per entry id;
+// token totals, cached tokens and cost accumulate from assistant `usage` across turns.
 
 export interface MeterUsage { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number }
 
@@ -12,6 +12,7 @@ export interface MeterInput {
 
 export interface MeterReading {
   used: number; window: number; cachedPct: number; cost: number;
+  totalIn: number; cachedIn: number; totalOut: number;
   elapsedMs: number; turn: number; jobs: number;
   top: { id: string; tokens: number }[];
   overflow?: "compact" | "fail";
@@ -24,19 +25,13 @@ export interface Meter {
 }
 
 function formatTokens(n: number): string {
-  return n < 1000 ? String(n) : `${(n / 1000).toFixed(1)}k`;
-}
-
-function formatElapsed(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  if (h > 0) return `${h}h${String(m).padStart(2, "0")}m`;
-  return m > 0 ? `${m}m${String(sec).padStart(2, "0")}s` : `${sec}s`;
+  if (n < 1000) return String(n);
+  return n < 1e6 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1e6).toFixed(2)}M`;
 }
 
 export function createMeter(opts: { topN: number }): Meter {
   const sizes = new Map<string, number>();
-  const totals = { input: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+  const totals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
 
   function size(id: string, messages: unknown[]): number {
     let n = sizes.get(id);
@@ -51,6 +46,7 @@ export function createMeter(opts: { topN: number }): Meter {
     measure(input) {
       if (input.usage) {
         totals.input += input.usage.input;
+        totals.output += input.usage.output;
         totals.cacheRead += input.usage.cacheRead;
         totals.cacheWrite += input.usage.cacheWrite;
         totals.cost += input.usage.cost;
@@ -67,6 +63,7 @@ export function createMeter(opts: { topN: number }): Meter {
         window: input.contextWindow,
         cachedPct: prompt > 0 ? Math.round((totals.cacheRead / prompt) * 100) : 0,
         cost: totals.cost,
+        totalIn: prompt, cachedIn: totals.cacheRead, totalOut: totals.output,
         elapsedMs: input.now - input.startedAt,
         turn: input.turn,
         jobs: input.jobsRunning,
@@ -74,19 +71,19 @@ export function createMeter(opts: { topN: number }): Meter {
         overflow: input.overflow,
       };
     },
+    // The FreeHand status line (paper App. B), then our jobs count and entry ids.
     render(r) {
-      const top = r.top.map((e) => `${e.id} ${formatTokens(e.tokens)}`).join(", ");
       const parts = [
-        `[meter] ctx ${formatTokens(r.used)}/${formatTokens(r.window)}`,
-        `cached ${r.cachedPct}%`,
+        `[harness] turn ${r.turn}`,
+        `context ${formatTokens(r.used)}/${formatTokens(r.window)} tokens`,
+        `total in ${formatTokens(r.totalIn)} (cached ${formatTokens(r.cachedIn)}) out ${formatTokens(r.totalOut)}`,
         `$${r.cost.toFixed(2)}`,
-        formatElapsed(r.elapsedMs),
-        `turn ${r.turn}`,
+        `${(Math.max(0, r.elapsedMs) / 60000).toFixed(1)} min elapsed`,
         `jobs ${r.jobs}`,
-        `top ${top}`,
       ];
+      if (r.top.length) parts.push(`largest ${r.top.map((e) => `${e.id} ${formatTokens(e.tokens)}`).join(", ")}`);
       if (r.overflow) parts.push(`overflow ${r.overflow}`);
-      return parts.join(" · ");
+      return parts.join(" | ");
     },
     forget(id) {
       sizes.delete(id);

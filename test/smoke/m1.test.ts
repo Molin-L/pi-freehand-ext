@@ -21,7 +21,7 @@ const systemText = (p: Payload) => (p.system ?? []).map((s) => s.text).join("");
 const text = (p: Payload) => JSON.stringify(p.messages);
 // Anthropic moves the cache_control breakpoint to the last user message each request.
 const strip = (m: Msg) => JSON.stringify(m, (k, v) => (k === "cache_control" ? undefined : v));
-const isMeter = (m: Msg) => m.role === "user" && JSON.stringify(m.content).includes("[meter] ctx ");
+const isMeter = (m: Msg) => m.role === "user" && JSON.stringify(m.content).includes("[harness] turn ");
 
 function runLogRecords(r: RunPiResult): Record<string, unknown>[] {
   const files = readdirSync(r.sessionDir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".freehand.jsonl"));

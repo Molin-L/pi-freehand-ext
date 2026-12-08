@@ -7,7 +7,7 @@ import { Type } from "typebox";
 
 export const BASH_PARAMS = Type.Object({
   command: Type.String({ description: "Bash command." }),
-  timeout: Type.Optional(Type.Number({ description: "Seconds; capped at the ceiling." })),
+  timeout: Type.Optional(Type.Number({ description: "Seconds." })),
   detach: Type.Optional(Type.Boolean({ description: "Run as a background job." })),
 });
 
@@ -100,7 +100,7 @@ function runForeground(command: string, cwd: string, timeoutS: number, signal: A
   });
 }
 
-export function createBashTool(opts: { timeoutCeilingS: number; outputCapBytes: number; outDir: () => string; jobs: Jobs }): {
+export function createBashTool(opts: { timeoutDefaultS: number; timeoutCeilingS: number; outputCapBytes: number; outDir: () => string; jobs: Jobs }): {
   tool: ToolDefinition;
   timeoutCount(): number;
 } {
@@ -122,7 +122,8 @@ export function createBashTool(opts: { timeoutCeilingS: number; outputCapBytes: 
           details: { jobId: job.id, pid: job.pid, log: job.log },
         };
       }
-      const limit = Math.min(params.timeout ?? opts.timeoutCeilingS, opts.timeoutCeilingS);
+      const asked = params.timeout !== undefined && params.timeout > 0 ? params.timeout : opts.timeoutDefaultS; // unset or not positive: default
+      const limit = Math.min(asked, opts.timeoutCeilingS);
       const run = await runForeground(params.command, ctx.cwd, limit, signal);
       if (run.timedOut) timeouts += 1;
       let text = run.output.toString("utf8");

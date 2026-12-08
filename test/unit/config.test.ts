@@ -20,6 +20,7 @@ test("DEFAULTS holds every PRD configuration key with its default", () => {
   assert.deepEqual(DEFAULTS, {
     mode: "off",
     prompt_file: null,
+    timeout_default_s: 120,
     timeout_ceiling_s: 3600,
     output_cap_bytes: 32768,
     meter_top_n: 5,
@@ -82,14 +83,14 @@ test("an invalid --freehand value is an error", () => {
 
 test("renderPrompt fills the placeholders from prompt_file, resolved against cwd", () => {
   const d = dirs();
-  writeFileSync(join(d.cwd, "p.md"), "cwd={{cwd}} t={{timeout_ceiling_s}} o={{output_cap_bytes}} n={{meter_top_n}} {{other}}");
+  writeFileSync(join(d.cwd, "p.md"), "cwd={{cwd}} d={{timeout_default_s}} t={{timeout_ceiling_s}} o={{output_cap_bytes}} n={{meter_top_n}} {{other}}");
   const out = renderPrompt({ ...DEFAULTS, prompt_file: "p.md" }, { cwd: d.cwd });
-  assert.equal(out, `cwd=${d.cwd} t=3600 o=32768 n=5 {{other}}`);
+  assert.equal(out, `cwd=${d.cwd} d=120 t=3600 o=32768 n=5 {{other}}`);
 });
 
 test("renderPrompt reads the bundled prompt and fills every placeholder", () => {
   const out = renderPrompt(DEFAULTS, { cwd: "/work/dir" });
   assert.match(out, /\/work\/dir/);
-  assert.match(out, /3600 s/);
+  assert.match(out, /default 120, ceiling 3600/);
   assert.doesNotMatch(out, /\{\{/);
 });

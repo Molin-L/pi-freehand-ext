@@ -13,9 +13,10 @@ function entry(id: string, chars: number) {
   return { id, messages: ["x".repeat(Math.max(0, chars - 4))] }; // JSON adds ["..."] = 4 chars
 }
 
-const D35 = /^\[meter\] ctx \S+\/\S+ · cached \d+% · \$\d+\.\d\d · \S+ · turn \d+ · jobs \d+ · top \S+ \S+(, \S+ \S+)*( · overflow (compact|fail))?$/;
+// The FreeHand status line (paper App. B), then jobs, the largest entries and an overflow note.
+const LINE = /^\[harness\] turn \d+ \| context \S+\/\S+ tokens \| total in \S+ \(cached \S+\) out \S+ \| \$\d+\.\d\d \| \d+\.\d min elapsed \| jobs \d+( \| largest \S+ \S+(, \S+ \S+)*)?( \| overflow (compact|fail))?$/;
 
-test("a 5-entry top list renders in D35 format within 120 tokens", () => {
+test("a 5-entry top list renders as the status line within 120 tokens", () => {
   const meter = createMeter({ topN: 5 });
   const entries = Array.from({ length: 8 }, (_, i) => entry(`entry-${String(i).padStart(4, "0")}abcd`, 4_000 * (i + 1) + 123));
   const usage = { input: 1_000, output: 200, cacheRead: 99_000, cacheWrite: 5_000, cost: 12.3456 };
@@ -23,10 +24,13 @@ test("a 5-entry top list renders in D35 format within 120 tokens", () => {
   assert.equal(r.top.length, 5);
   assert.deepEqual(r.top.map((e) => e.id), ["entry-0007abcd", "entry-0006abcd", "entry-0005abcd", "entry-0004abcd", "entry-0003abcd"]);
   const text = meter.render(r);
-  assert.match(text, D35);
+  assert.match(text, LINE);
   assert.ok(Math.ceil(text.length / 4) <= 120, `${text.length} chars`);
-  assert.ok(text.startsWith("[meter] ctx 36.2k/200.0k · cached 94% · $12.35 · 3m12s · turn 3 · jobs 1 · top entry-0007abcd 8.0k, "), text);
-  assert.ok(text.endsWith(" · overflow compact"));
+  assert.ok(text.startsWith("[harness] turn 3 | context 36.2k/200.0k tokens | total in 105.0k (cached 99.0k) out 200 | $12.35 | 3.2 min elapsed | jobs 1 | largest entry-0007abcd 8.0k, "), text);
+  assert.ok(text.endsWith(" | overflow compact"));
+  const empty = meter.render({ ...r, top: [], overflow: undefined });
+  assert.match(empty, LINE);
+  assert.ok(empty.endsWith("| jobs 1"), empty); // no dangling label when no entry is listed
   assert.ok(!meter.render({ ...r, overflow: undefined }).includes("overflow"));
 });
 

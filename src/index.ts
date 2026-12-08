@@ -43,7 +43,7 @@ export default function freehand(pi: ExtensionAPI): void {
       jobs = created;
       const id = sessionId;
       bash = createBashTool({
-        timeoutCeilingS: cfg.timeout_ceiling_s, outputCapBytes: cfg.output_cap_bytes,
+        timeoutDefaultS: cfg.timeout_default_s, timeoutCeilingS: cfg.timeout_ceiling_s, outputCapBytes: cfg.output_cap_bytes,
         outDir: () => join(tmpdir(), "freehand", id), jobs: created,
       });
       pi.registerTool(bash.tool);

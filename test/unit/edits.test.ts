@@ -23,7 +23,7 @@ function entries(): ProjectedSessionEntry[] {
     msg("r2", { role: "toolResult", toolCallId: "c2", toolName: "bash", content: out2, isError: false }),
     msg("u2", { role: "user", content: "also run tests", timestamp: 1 }),
     msg("a2", { role: "assistant", content: [{ type: "text", text: "done" }] }),
-    { sourceEntry: { type: "custom_message", id: "m1", parentId: null, timestamp: "", customType: "freehand-meter", content: "[meter] ctx 1k", display: true }, messages: [{ role: "custom", content: "[meter] ctx 1k" }] },
+    { sourceEntry: { type: "custom_message", id: "m1", parentId: null, timestamp: "", customType: "freehand-meter", content: "[harness] turn 1", display: true }, messages: [{ role: "custom", content: "[harness] turn 1" }] },
     { sourceEntry: { type: "model_change", id: "mc", parentId: null, timestamp: "" }, messages: [] },
   ] as unknown as ProjectedSessionEntry[];
 }
@@ -77,7 +77,7 @@ test("restore brings back the raw content of each target", () => {
   const stubbed = apply(es, plan({ id: "r1", op: "omit" }).drafts);
   assert.deepEqual(plan({ id: "r1", op: "restore" }, stubbed).drafts, [{ type: "context_edit", targetId: "r1", replacement: { content: out1 } }]);
   assert.deepEqual(plan({ id: "u2", op: "restore" }).drafts, [{ type: "context_edit", targetId: "u2", replacement: { content: "also run tests" } }]);
-  assert.deepEqual(plan({ id: "m1", op: "restore" }).drafts, [{ type: "context_edit", targetId: "m1", replacement: { content: "[meter] ctx 1k" } }]);
+  assert.deepEqual(plan({ id: "m1", op: "restore" }).drafts, [{ type: "context_edit", targetId: "m1", replacement: { content: "[harness] turn 1" } }]);
 });
 
 test("replace on a user or a tool-result entry writes one replacement", () => {

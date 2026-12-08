@@ -131,7 +131,7 @@ test("meter: after an omit, later meters report the stub size, not the pre-omit 
   });
   const id = result(r.entries).id;
   const meters = r.entries().filter((e) => e.type === "custom_message").map((e) => String((e as { content?: unknown }).content));
-  const size = (m: string) => Number(new RegExp(`top .*\\b${id} (\\d+(?:\\.\\d+)?k?)`).exec(m)?.[1]?.replace("k", "e3"));
+  const size = (m: string) => Number(new RegExp(`largest .*\\b${id} (\\d+(?:\\.\\d+)?k?)`).exec(m)?.[1]?.replace("k", "e3"));
   assert.equal(meters.length, 3);
   assert.ok(size(meters[0]!) > 200, `pre-omit size in ${meters[0]}`);
   assert.ok(size(meters[1]!) < 100 && size(meters[2]!) < 100, `stub size in ${meters[1]} and ${meters[2]}`);
@@ -181,7 +181,7 @@ test("overflow with policy compact: one compaction, an overflow record and `over
   const meters = r.entries().filter((e) => e.type === "custom_message").map((e) => String((e as { content?: unknown }).content));
   assert.equal(meters.length, 2);
   assert.ok(!meters[0]!.includes("overflow"));
-  assert.match(meters[1]!, / · overflow compact$/);
+  assert.match(meters[1]!, / \| overflow compact$/);
   assert.ok(r.payloads.some((p) => strip(p).includes(meters[1]!)), "the next request carries that meter");
 });
 

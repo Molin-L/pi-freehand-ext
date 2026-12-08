@@ -3,14 +3,14 @@ import { resolve } from "node:path";
 
 type Mode = "on" | "off";
 export type Config = {
-  mode: Mode; prompt_file: string | null; timeout_ceiling_s: number; output_cap_bytes: number;
+  mode: Mode; prompt_file: string | null; timeout_default_s: number; timeout_ceiling_s: number; output_cap_bytes: number;
   meter_top_n: number; overflow_policy: "compact" | "fail"; log_path: string | null;
 };
 export type ModeSource = "command" | "flag" | "project" | "global" | "default";
 export type LoadedConfig = Config & { mode_layers: { project?: Mode; global?: Mode } }; // mode per settings file
 
 export const DEFAULTS: Config = {
-  mode: "off", prompt_file: null, timeout_ceiling_s: 3600, output_cap_bytes: 32768,
+  mode: "off", prompt_file: null, timeout_default_s: 120, timeout_ceiling_s: 3600, output_cap_bytes: 32768,
   meter_top_n: 5, overflow_policy: "compact", log_path: null,
 };
 const ENUMS: Partial<Record<keyof Config, unknown[]>> = { mode: ["on", "off"], overflow_policy: ["compact", "fail"] };
@@ -51,6 +51,6 @@ export function resolveMode(opts: { command?: Mode; flag?: string; project?: Mod
 
 export function renderPrompt(cfg: Config, vars: { cwd: string }): string {
   const file = cfg.prompt_file ? resolve(vars.cwd, cfg.prompt_file) : new URL("./prompt.md", import.meta.url);
-  const values: Record<string, string> = { cwd: vars.cwd, timeout_ceiling_s: String(cfg.timeout_ceiling_s), output_cap_bytes: String(cfg.output_cap_bytes), meter_top_n: String(cfg.meter_top_n) };
+  const values: Record<string, string> = { cwd: vars.cwd, timeout_default_s: String(cfg.timeout_default_s), timeout_ceiling_s: String(cfg.timeout_ceiling_s), output_cap_bytes: String(cfg.output_cap_bytes), meter_top_n: String(cfg.meter_top_n) };
   return readFileSync(file, "utf8").replace(/\{\{(\w+)\}\}/g, (m, k: string) => values[k] ?? m);
 }

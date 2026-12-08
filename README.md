@@ -14,7 +14,7 @@ Most harnesses make decisions for the model: the prompt sets the method, fixed t
 - **Two tools only:** `bash` and `context_edit`. All other tools are removed.
 - **`bash`** takes a timeout that the model sets (with a hard ceiling), a `detach` flag for background jobs, and an output cap that writes the full output to a file.
 - **`context_edit`** lets the model `omit`, `replace` or `restore` context entries through pi context edits. Raw history stays on disk, and tool call/result pairs stay valid.
-- **Meter.** A short block after each tool result shows context size, cached share, cost, time, turn, running jobs, and the largest entries.
+- **Meter.** One `[harness]` line after each turn, in the FreeHand format: turn, context size and window, total input (cached) and output tokens, cost and elapsed time. It then lists the running jobs and the largest entries with their ids.
 - **No automatic compaction.** An overflow policy (`compact` or `fail`) applies only on a hard overflow.
 - **Run log.** One JSONL record per turn, for A/B evaluation.
 
@@ -86,6 +86,7 @@ All keys go in a `freehand` object in pi's `settings.json`. Project settings ove
 | --- | --- | --- |
 | `mode` | `off` | `on` or `off` |
 | `prompt_file` | bundled | Path to the runtime description |
+| `timeout_default_s` | `120` | Timeout for a foreground bash call when the model gives none, or gives zero or less |
 | `timeout_ceiling_s` | `3600` | Hard limit for one foreground bash call |
 | `output_cap_bytes` | `32768` | Output kept in a bash result |
 | `meter_top_n` | `5` | Largest entries listed in the meter |

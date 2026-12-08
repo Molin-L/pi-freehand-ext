@@ -10,8 +10,9 @@ import { createBashTool, createJobs, type Jobs } from "../../src/bash.ts";
 const dir = mkdtempSync(join(tmpdir(), "freehand-bash-"));
 const ctx = { cwd: dir } as ExtensionToolContext;
 
-function setup(over: { timeoutCeilingS?: number; outputCapBytes?: number; jobs?: Jobs } = {}) {
+function setup(over: { timeoutDefaultS?: number; timeoutCeilingS?: number; outputCapBytes?: number; jobs?: Jobs } = {}) {
   return createBashTool({
+    timeoutDefaultS: over.timeoutDefaultS ?? 30,
     timeoutCeilingS: over.timeoutCeilingS ?? 30,
     outputCapBytes: over.outputCapBytes ?? 50_000,
     outDir: () => join(dir, "session"),
@@ -58,15 +59,25 @@ test("a timeout kills the group and returns partial output", async () => {
   assert.equal(alive(-pgid), false);
 });
 
-test("a timeout above the ceiling, or no timeout, is clamped to the ceiling", async () => {
+test("a timeout above the ceiling is clamped to the ceiling", async () => {
   const bash = setup({ timeoutCeilingS: 1 });
-  for (const timeout of [5, undefined]) {
+  const t0 = Date.now();
+  const r = await run(bash, { command: "sleep 5", timeout: 5 });
+  assert.ok(Date.now() - t0 < 2000);
+  assert.match(r.text, /exit: timeout after 1s$/);
+  assert.equal(bash.timeoutCount(), 1);
+});
+
+test("no timeout, zero or a negative timeout uses the default, clamped to the ceiling", async () => {
+  const bash = setup({ timeoutDefaultS: 1, timeoutCeilingS: 30 });
+  for (const timeout of [undefined, 0, -1]) {
     const t0 = Date.now();
     const r = await run(bash, { command: "sleep 5", timeout });
-    assert.ok(Date.now() - t0 < 2000);
+    assert.ok(Date.now() - t0 > 800 && Date.now() - t0 < 2500, `timeout ${timeout}`);
     assert.match(r.text, /exit: timeout after 1s$/);
   }
-  assert.equal(bash.timeoutCount(), 2);
+  const low = setup({ timeoutDefaultS: 60, timeoutCeilingS: 1 });
+  assert.match((await run(low, { command: "sleep 5" })).text, /exit: timeout after 1s$/);
 });
 
 test("an aborted signal kills the group", async () => {

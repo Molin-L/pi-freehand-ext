@@ -46,10 +46,10 @@ Each requirement applies only when the mode is on. When the mode is off, the ext
 | --- | --- | --- |
 | FR-1 | Minimal system prompt. Replace the pi default system prompt with a runtime description of at most 250 words. It states the shell, the working directory, the meter fields, the context\_edit contract and the job mechanism. It gives no method or workflow. | The first provider request holds the new prompt only. System prompt plus tool schemas is at most 600 tokens. |
 | FR-2 | Tool set. The active tools are bash and context\_edit. The extension removes all other tools, including tools from other extensions. | The provider request holds exactly two tool schemas. |
-| FR-3 | Model-set timeout. bash takes an optional timeout argument in seconds. The model sets it for each call. A configured hard ceiling applies. On timeout, the extension kills the process group and returns the partial output and the exit status. | A call with timeout 2 on a 10 s command returns in about 2 s with partial output. No call runs past the ceiling. |
+| FR-3 | Model-set timeout. bash takes an optional timeout argument in seconds. The model sets it for each call. Without a value, or with zero or less, a configured default applies. A configured hard ceiling applies. On timeout, the extension kills the process group and returns the partial output and the exit status. | A call with timeout 2 on a 10 s command returns in about 2 s with partial output. No call runs past the ceiling. |
 | FR-4 | Detached jobs. bash takes a detach flag. A detached call starts the command in its own process group. It returns at once with a job id, the PID and a log file path. The model monitors and stops jobs with bash. | A detached 60 s job returns in less than 1 s. The log file grows. At session end, the extension stops all jobs that are still running. |
 | FR-5 | Output cap. bash keeps at most a configured number of bytes of output in the result. It writes the full output to a file and gives the path. | A 10 MB output gives a capped result plus a file path. The file holds all 10 MB. |
-| FR-6 | Meter. After each tool result, the extension adds one short meter block at the end. Fields: context tokens and window size, cached share, cost so far, elapsed wall time, turn number, running jobs, and the N largest context entries with their ids and token sizes. | The meter appears only at the end of the transcript. It never changes an earlier message. It is at most 120 tokens with N = 5. |
+| FR-6 | Meter. After each tool result, the extension adds one short meter block at the end. The block is one line in the FreeHand status format. Fields: turn number, context tokens and window size, total input tokens with the cached count, total output tokens, cost so far, elapsed wall time, running jobs, and the N largest context entries with their ids and token sizes. | The meter appears only at the end of the transcript. It never changes an earlier message. It is at most 120 tokens with N = 5. |
 | FR-7 | context\_edit tool. Arguments: entry id, operation (omit, replace, restore) and replacement text. The extension writes a pi context edit. Raw history stays on disk. | The next request omits or replaces the entry. The session file keeps the original. restore brings back the original content. |
 | FR-8 | Valid message structure. An edit never leaves a tool call without its result, or a result without its call. omit on a tool result replaces it with a one-line stub. omit on an assistant message removes its tool calls and results together. | Provider requests after any edit sequence pass schema validation for Anthropic and OpenAI. |
 | FR-9 | Edit limits. The model cannot edit the system prompt or the first user message (the task). | Such a call returns an error and changes nothing. |
@@ -77,6 +77,7 @@ One settings file holds all keys. A project-level file overrides the global file
 | --- | --- | --- |
 | mode | off | on or off. The A/B variable. |
 | prompt\_file | bundled | Path to the runtime description. Lets you tune the prompt without a release. |
+| timeout\_default\_s | 120 | Timeout for one foreground bash call when the model gives none. FreeHand uses the same value. |
 | timeout\_ceiling\_s | 3600 | Hard limit for one foreground bash call. |
 | output\_cap\_bytes | 32768 | Output kept in a bash result. The rest goes to a file. |
 | meter\_top\_n | 5 | Number of largest entries that the meter lists. |
@@ -175,6 +176,9 @@ Settled on Dec 8, 2026.
 | Decision rule | Final as written: pass rate at most 2 points lower, cost at most 0.8 × arm A. |
 | Mode change in a session | Applies from the next provider request. The run log records it. A/B runs set the mode at session start only. |
 | Providers in the A/B run | Anthropic and OpenAI. |
+| Prompt framing | The prompt states that the approach and the context are the model's to decide, as the FreeHand prompt does. Added after a comparison with the paper and the FreeHand repo. |
+| Meter format | The FreeHand status line, with the running jobs and the largest entries added. The entry list stays, because the model needs the ids for context\_edit. |
+| Default timeout | 120 s when the model gives none, as in FreeHand. The ceiling stays at 3600 s. |
 
 ## Dependencies
 
