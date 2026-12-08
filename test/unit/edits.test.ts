@@ -49,7 +49,7 @@ test("omit on a tool result writes one D20 stub replacement", () => {
   const n = tok([entries()[2]!.messages[0]]);
   const stub = `[omitted r1: bash result, ${n} tokens; context_edit restore r1 brings it back]`;
   assert.deepEqual(p.drafts, [{ type: "context_edit", targetId: "r1", replacement: { content: [{ type: "text", text: stub }] } }]);
-  assert.equal(p.tokensRemoved, n - tok([{ type: "text", text: stub }]));
+  assert.equal(p.tokensRemoved, n - tok([{ ...entries()[2]!.messages[0], content: [{ type: "text", text: stub }] }]));
   assert.ok(p.tokensRemoved > 0);
 });
 
@@ -69,7 +69,9 @@ test("restore brings back the raw content of each target", () => {
     { type: "context_edit", targetId: "r1", replacement: { content: out1 } },
     { type: "context_edit", targetId: "r2", replacement: { content: out2 } },
   ]);
-  assert.ok(pair.tokensRemoved < 0);
+  assert.equal(pair.tokensRemoved, -plan({ id: "a1", op: "omit" }).tokensRemoved); // omit + restore nets to 0
+  assert.equal(plan({ id: "r1", op: "restore" }).tokensRemoved, 0); // no-op restore
+  assert.equal(plan({ id: "u2", op: "replace", text: "also run tests" }).tokensRemoved, 0); // same-text replace
   // A result whose call is omitted restores with its call, so no result is left alone.
   assert.deepEqual(plan({ id: "r2", op: "restore" }, omittedPair).drafts.map((d) => d.targetId), ["a1", "r1", "r2"]);
   const stubbed = apply(es, plan({ id: "r1", op: "omit" }).drafts);
@@ -120,3 +122,39 @@ test("drain returns the queued drafts once, with the tokens they remove", async 
   assert.equal(d.tokensRemoved, plan({ id: "a1", op: "omit" }).tokensRemoved + plan({ id: "u2", op: "omit" }).tokensRemoved);
   assert.deepEqual(tool.drain(), { drafts: [], tokensRemoved: 0, count: 0 });
 });
+
+test("replace on a result whose tool call is omitted errors and queues nothing", async () => {
+  const omitted = apply(entries(), plan({ id: "a1", op: "omit" }).drafts);
+  const p = planEdit(omitted, { id: "r1", op: "replace", text: "x" }, strict);
+  assert.ok("error" in p && /restore a1 first/.test(p.error));
+  const tool = createEditTool({ getEntries: () => omitted, ...strict });
+  await assert.rejects(tool.tool.execute("t", { id: "r1", op: "replace", text: "x" }, undefined, undefined, {} as never), /restore a1 first/);
+  assert.deepEqual(tool.drain(), { drafts: [], tokensRemoved: 0, count: 0 });
+});
+
+test("edits queued earlier in the turn count as applied for the next call", async () => {
+  const run = (tool: ReturnType<typeof createEditTool>, req: EditRequest) => tool.tool.execute("t", req, undefined, undefined, {} as never);
+  // omit a1, then omit r1: r1 is already omitted with its call, so it stays null.
+  let tool = createEditTool({ getEntries: entries, ...strict });
+  await run(tool, { id: "a1", op: "omit" });
+  await run(tool, { id: "r1", op: "omit" });
+  let d = tool.drain();
+  assert.deepEqual(apply(entries(), latest(d.drafts)).map((e) => e.messages.length), [1, 0, 0, 0, 1, 1, 1, 0]);
+  // omit a1, then replace r1: refused, nothing more is queued.
+  tool = createEditTool({ getEntries: entries, ...strict });
+  await run(tool, { id: "a1", op: "omit" });
+  await assert.rejects(run(tool, { id: "r1", op: "replace", text: "x" }), /restore a1 first/);
+  assert.deepEqual(tool.drain().drafts.map((x) => x.replacement), [null, null, null]);
+  // omit a1, then restore r1: the whole group comes back.
+  tool = createEditTool({ getEntries: entries, ...strict });
+  await run(tool, { id: "a1", op: "omit" });
+  await run(tool, { id: "r1", op: "restore" });
+  d = tool.drain();
+  assert.deepEqual(apply(entries(), latest(d.drafts)), entries());
+  assert.equal(d.tokensRemoved, 0);
+});
+
+/** pi keeps the latest edit per target. */
+function latest(drafts: ReturnType<typeof plan>["drafts"]) {
+  return [...new Map(drafts.map((x) => [x.targetId, x])).values()];
+}

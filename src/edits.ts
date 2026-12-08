@@ -25,6 +25,12 @@ const tokens = (x: unknown): number => Math.ceil(JSON.stringify(x).length / 4);
 const raw = (e: ProjectedSessionEntry): Raw => e.sourceEntry as unknown as Raw;
 const role = (e: ProjectedSessionEntry): string | undefined => raw(e).message?.role;
 const rawContent = (e: ProjectedSessionEntry): unknown => raw(e).message?.content ?? raw(e).content;
+const size = (e: ProjectedSessionEntry): number => (e.messages.length === 0 ? 0 : tokens(e.messages));
+// Projected messages once `replacement` applies; an omitted entry is rebuilt from its raw message.
+function project(e: ProjectedSessionEntry, replacement: ContextEditEntryDraft["replacement"]): ProjectedSessionEntry["messages"] {
+  const base = e.messages[0] ?? raw(e).message ?? { role: "custom", content: raw(e).content };
+  return (replacement === null ? [] : [{ ...base, content: replacement.content }]) as ProjectedSessionEntry["messages"];
+}
 
 function callIds(e: ProjectedSessionEntry): string[] {
   const content = role(e) === "assistant" ? raw(e).message?.content : undefined;
@@ -54,7 +60,7 @@ export function planEdit(entries: ProjectedSessionEntry[], req: EditRequest, opt
   else if (req.op !== "replace" && owner && owner.messages.length === 0) group = [owner, ...results(callIds(owner))];
   const edit = (e: ProjectedSessionEntry, replacement: ContextEditEntryDraft["replacement"]) => ({
     draft: { type: "context_edit" as const, targetId: e.sourceEntry.id, replacement },
-    removed: tokens(e.messages) - (replacement === null ? 0 : tokens(replacement.content)),
+    removed: size(e) - (replacement === null ? 0 : tokens(project(e, replacement))),
   });
   let planned: { draft: ContextEditEntryDraft; removed: number }[];
   if (req.op === "restore") {
@@ -62,11 +68,12 @@ export function planEdit(entries: ProjectedSessionEntry[], req: EditRequest, opt
   } else if (req.op === "omit") {
     planned = group.map((e) => {
       if (group.length > 1 || role(e) !== "toolResult") return edit(e, null);
-      const stub = `[omitted ${e.sourceEntry.id}: ${raw(e).message!.toolName ?? "tool"} result, ${tokens(e.messages)} tokens; context_edit restore ${e.sourceEntry.id} brings it back]`;
+      const stub = `[omitted ${e.sourceEntry.id}: ${raw(e).message!.toolName ?? "tool"} result, ${size(e)} tokens; context_edit restore ${e.sourceEntry.id} brings it back]`;
       return edit(e, { content: [{ type: "text", text: stub }] });
     });
   } else {
     if (req.text === undefined) return { error: "replace needs text" };
+    if (owner && owner.messages.length === 0) return { error: `the tool call of ${req.id} is omitted; restore ${owner.sourceEntry.id} first` };
     if (callIds(target).length > 0 && !opts.replaceAssistantWithToolCalls) {
       return { error: `entry ${req.id} holds tool calls; replace would orphan its results, use omit instead` };
     }
@@ -84,12 +91,15 @@ export function createEditTool(opts: { getEntries: () => ProjectedSessionEntry[]
 } {
   let queue: EditQueue = { drafts: [], tokensRemoved: 0, count: 0 };
   const tool = defineTool({
-    name: "context_edit",
-    label: "context_edit",
-    description: EDIT_DESCRIPTION,
-    parameters: EDIT_PARAMS,
+    name: "context_edit", label: "context_edit",
+    description: EDIT_DESCRIPTION, parameters: EDIT_PARAMS,
     async execute(_id, params) {
-      const plan = planEdit(opts.getEntries(), params, { replaceAssistantWithToolCalls: opts.replaceAssistantWithToolCalls });
+      // Edits queued earlier in this turn count as applied, so a batch keeps pairs valid (FR-8).
+      const entries = opts.getEntries().map((e) => {
+        const d = queue.drafts.findLast((x) => x.targetId === e.sourceEntry.id);
+        return d ? { ...e, messages: project(e, d.replacement) } : e;
+      });
+      const plan = planEdit(entries, params, { replaceAssistantWithToolCalls: opts.replaceAssistantWithToolCalls });
       if ("error" in plan) throw new Error(plan.error);
       queue.drafts.push(...plan.drafts);
       queue.tokensRemoved += plan.tokensRemoved;
@@ -101,12 +111,10 @@ export function createEditTool(opts: { getEntries: () => ProjectedSessionEntry[]
       };
     },
   });
-  return {
-    tool,
-    drain() {
-      const out = queue;
-      queue = { drafts: [], tokensRemoved: 0, count: 0 };
-      return out;
-    },
-  };
+  function drain(): EditQueue {
+    const out = queue;
+    queue = { drafts: [], tokensRemoved: 0, count: 0 };
+    return out;
+  }
+  return { tool, drain };
 }
