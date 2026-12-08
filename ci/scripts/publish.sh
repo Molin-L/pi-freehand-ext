@@ -61,8 +61,14 @@ esac
 # Runs on GitHub Actions (OIDC via `id-token: write`; npm adds provenance; no
 # NODE_AUTH_TOKEN), or anywhere with NPM_DRY_RUN=1, which only prints the
 # command. A local run without NPM_DRY_RUN never publishes.
+# npm publishing is opt-in: it runs only when NPM_PUBLISH=1 (the repository
+# variable NPM_PUBLISH, passed in by release.yml). Without it a release ships
+# the GitHub release and its tarball only, and `pi install git:...` is the
+# install path.
 NPM_PACKAGE="pi-freehand-ext"
-if [ "$MYCI_FORGE" = "github" ] || [ "${NPM_DRY_RUN:-}" = "1" ]; then
+if [ "$MYCI_FORGE" = "github" ] && [ "${NPM_PUBLISH:-}" != "1" ] && [ "${NPM_DRY_RUN:-}" != "1" ]; then
+  myci_log "NPM_PUBLISH is not 1 — skipping npm publish"
+elif [ "$MYCI_FORGE" = "github" ] || [ "${NPM_DRY_RUN:-}" = "1" ]; then
   NPM_VERSION="${VERSION#v}"
   case "$NPM_VERSION" in
     *-*) DIST_TAG="next" ;;

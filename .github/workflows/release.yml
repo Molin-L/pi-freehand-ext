@@ -17,9 +17,10 @@
 # GITHUB_TOKEN do not fire workflows — so the CI-created tag can never
 # trigger a second build.
 #
-# npm: publish.sh publishes pi-freehand-ext with npm trusted publishing
-# (OIDC, `id-token: write`, no stored token) — production under dist-tag
-# `latest`, dev tags under `next`. See docs/RELEASING.md for the manual setup.
+# npm: opt-in. When the repository variable NPM_PUBLISH is 1, publish.sh
+# publishes pi-freehand-ext with npm trusted publishing (OIDC, `id-token:
+# write`, no stored token) — production under dist-tag `latest`, dev tags
+# under `next`. Otherwise only the GitHub release ships. See docs/RELEASING.md.
 #
 # Optional secrets: MYCI_NOTIFY_WEBHOOK (+ MYCI_NOTIFY_STYLE var) for
 # notifications.
@@ -65,6 +66,7 @@ jobs:
     environment: development
     env:
       GH_TOKEN: ${{ github.token }}
+      NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}   # set the repository variable to 1 to publish to npm
       MYCI_NOTIFY_WEBHOOK: ${{ secrets.MYCI_NOTIFY_WEBHOOK }}
       MYCI_NOTIFY_STYLE: ${{ vars.MYCI_NOTIFY_STYLE }}
     steps:
@@ -96,6 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}   # set the repository variable to 1 to publish to npm
       # pull_request events report a synthetic "<n>/merge" ref; hand the real
       # release branch to the scripts explicitly.
       MYCI_BRANCH: ${{ github.event.pull_request.base.ref }}

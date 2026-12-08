@@ -1,9 +1,15 @@
 # Releasing pi-freehand-ext
 
 Releases run in GitHub Actions (`.github/workflows/release.yml`, the my-ci
-ship paths). They publish `pi-freehand-ext` to npm with
+ship paths). A release creates the tag and the GitHub release and attaches the
+release tarball. Install a release with
+`pi install git:github.com/Molin-L/pi-freehand-ext@<tag>`.
+
+Publishing to npm is off by default. To turn it on, do manual steps 5 to 7
+below, then set the repository variable `NPM_PUBLISH` to `1`. Releases then
+also publish `pi-freehand-ext` to npm with
 [trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC, no
-stored npm token) and attach the release tarball to the GitHub release.
+stored npm token). The npm statements in the flow below apply only then.
 
 ## Flow
 
@@ -50,7 +56,7 @@ These are one-time steps for a maintainer. CI never attempts them.
    back-merge PR needs it).
 4. **Environment.** Create the `development` environment that the
    `development_release` job uses.
-5. **First publish, by hand.** npm needs the package to exist before a trusted
+5. **First publish, by hand (only for npm).** npm needs the package to exist before a trusted
    publisher can be added. From a clean checkout of the first release tag:
 
    ```sh
