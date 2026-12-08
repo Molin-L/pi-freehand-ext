@@ -86,3 +86,10 @@ test("renderPrompt fills the placeholders from prompt_file, resolved against cwd
   const out = renderPrompt({ ...DEFAULTS, prompt_file: "p.md" }, { cwd: d.cwd });
   assert.equal(out, `cwd=${d.cwd} t=3600 o=32768 n=5 {{other}}`);
 });
+
+test("renderPrompt reads the bundled prompt and fills every placeholder", () => {
+  const out = renderPrompt(DEFAULTS, { cwd: "/work/dir" });
+  assert.match(out, /\/work\/dir/);
+  assert.match(out, /3600 s/);
+  assert.doesNotMatch(out, /\{\{/);
+});
