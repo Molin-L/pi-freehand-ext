@@ -26,8 +26,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test test/unit/",
-    "test:smoke": "node --test test/smoke/",
+    "test:unit": "node --test \"test/unit/**/*.test.ts\"",
+    "test:smoke": "node --test \"test/smoke/**/*.test.ts\"",
     "check:budget": "node scripts/check-budget.ts",
     "check:tokens": "node scripts/check-tokens.ts",
     "check:pack": "node scripts/check-pack.ts",
