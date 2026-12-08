@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ExtensionToolContext } from "@earendil-works/pi-coding-agent";
-import { createBashTool, type Jobs } from "../../src/bash.ts";
+import { createBashTool, createJobs, type Jobs } from "../../src/bash.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "freehand-bash-"));
 const ctx = { cwd: dir } as ExtensionToolContext;
@@ -15,7 +15,7 @@ function setup(over: { timeoutCeilingS?: number; outputCapBytes?: number; jobs?:
     timeoutCeilingS: over.timeoutCeilingS ?? 30,
     outputCapBytes: over.outputCapBytes ?? 50_000,
     outDir: () => join(dir, "session"),
-    jobs: over.jobs ?? ({} as Jobs),
+    jobs: over.jobs ?? createJobs(),
   });
 }
 
@@ -92,4 +92,28 @@ test("output over the cap keeps head and tail and writes the full output to a fi
   assert.ok(kept <= cap, `kept ${kept}`);
   assert.equal(r.details.capped, true);
   assert.equal(statSync(String(r.details.outputPath)).size, 10_485_760);
+});
+
+test("detach returns at once with job id, PID and log path; the log grows; killAll stops it", async () => {
+  const jobs = createJobs();
+  const bash = setup({ jobs });
+  const t0 = Date.now();
+  const r = await run(bash, { command: "sleep 60", detach: true });
+  assert.ok(Date.now() - t0 < 1000);
+  assert.match(r.text, /^job j1 pid \d+ log .*job-j1\.log$/);
+  assert.equal(r.details.jobId, "j1");
+  const ticker = await run(bash, { command: "while true; do echo tick; sleep 0.1; done", detach: true });
+  assert.equal(ticker.details.jobId, "j2");
+  assert.equal(jobs.startedCount(), 2);
+  assert.equal(jobs.running(), 2);
+  await sleep(300);
+  const size1 = statSync(String(ticker.details.log)).size;
+  await sleep(300);
+  assert.ok(statSync(String(ticker.details.log)).size > size1);
+  jobs.killAll();
+  jobs.killAll();
+  assert.equal(jobs.running(), 0);
+  await sleep(100);
+  assert.equal(alive(Number(r.details.pid)), false);
+  assert.equal(alive(Number(ticker.details.pid)), false);
 });

@@ -1,6 +1,6 @@
 // Replacement `bash` tool (D12): model-set timeout (FR-3), detached jobs (FR-4), output cap (FR-5, D34).
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -23,6 +23,15 @@ export interface Jobs {
   killAll(): void;
 }
 
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function killGroup(pid: number | undefined): void {
   if (pid === undefined) return;
   try {
@@ -30,6 +39,33 @@ function killGroup(pid: number | undefined): void {
   } catch {
     // group already gone
   }
+}
+
+export function createJobs(): Jobs {
+  let live: number[] = [];
+  let started = 0;
+  return {
+    start(command, cwd, logPath) {
+      const fd = openSync(logPath, "a");
+      try {
+        const child = spawn("bash", ["-c", command], { cwd, detached: true, stdio: ["ignore", fd, fd] });
+        child.on("error", () => {});
+        child.unref();
+        if (child.pid === undefined) throw new Error(`failed to start job: ${command}`);
+        started += 1;
+        live.push(child.pid);
+        return { id: `j${started}`, pid: child.pid, log: logPath };
+      } finally {
+        closeSync(fd);
+      }
+    },
+    running: () => (live = live.filter(groupAlive)).length,
+    startedCount: () => started,
+    killAll() {
+      for (const pid of live) killGroup(pid);
+      live = [];
+    },
+  };
 }
 
 interface RunResult { output: Buffer; exitCode: number | null; timedOut: boolean; aborted: boolean }
@@ -79,6 +115,14 @@ export function createBashTool(opts: { timeoutCeilingS: number; outputCapBytes: 
     async execute(_id, params, signal, _onUpdate, ctx) {
       const dir = opts.outDir();
       mkdirSync(dir, { recursive: true });
+      if (params.detach) {
+        const n = opts.jobs.startedCount() + 1;
+        const job = opts.jobs.start(params.command, ctx.cwd, join(dir, `job-j${n}.log`));
+        return {
+          content: [{ type: "text", text: `job ${job.id} pid ${job.pid} log ${job.log}` }],
+          details: { jobId: job.id, pid: job.pid, log: job.log },
+        };
+      }
       const limit = Math.min(params.timeout ?? opts.timeoutCeilingS, opts.timeoutCeilingS);
       const run = await runForeground(params.command, ctx.cwd, limit, signal);
       if (run.timedOut) timeouts += 1;
