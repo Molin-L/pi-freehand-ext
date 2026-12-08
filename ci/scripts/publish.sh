@@ -11,8 +11,8 @@ set -euo pipefail
 #           (Packages & Registries → Package Registry, name = project,
 #            version = release version)
 #
-# CUSTOMIZE — replace the forge-native default with your own store (Nexus,
-# S3, a container registry, PyPI, ...) if artifacts must live elsewhere.
+# CUSTOMIZE — after the forge-native upload, the npm tarball is published to
+# the npm registry with trusted publishing (see the npm section below).
 # Contract: exit non-zero when an upload fails; never report success without
 # artifacts actually landing.
 # ============================================================
@@ -56,5 +56,34 @@ case "$MYCI_FORGE" in
     myci_log "local run — skipping publish"
     ;;
 esac
+
+# --- npm: trusted publishing (D11) ---------------------------------------
+# Runs on GitHub Actions (OIDC via `id-token: write`; npm adds provenance; no
+# NODE_AUTH_TOKEN), or anywhere with NPM_DRY_RUN=1, which only prints the
+# command. A local run without NPM_DRY_RUN never publishes.
+NPM_PACKAGE="pi-freehand-ext"
+if [ "$MYCI_FORGE" = "github" ] || [ "${NPM_DRY_RUN:-}" = "1" ]; then
+  NPM_VERSION="${VERSION#v}"
+  case "$NPM_VERSION" in
+    *-*) DIST_TAG="next" ;;
+    *)   DIST_TAG="latest" ;;
+  esac
+  PUBLISHED="$(npm view "${NPM_PACKAGE}@${NPM_VERSION}" version 2>/dev/null || true)"
+  if [ "$PUBLISHED" = "$NPM_VERSION" ]; then
+    myci_log "${NPM_PACKAGE}@${NPM_VERSION} already published, skipping"
+  else
+    TARBALL="release/${NPM_PACKAGE}-${NPM_VERSION}.tgz"
+    NPM_CMD=(npm publish "$TARBALL" --tag "$DIST_TAG" --access public)
+    if [ "${NPM_DRY_RUN:-}" = "1" ]; then
+      myci_log "NPM_DRY_RUN=1 — would run: ${NPM_CMD[*]}"
+    else
+      [ -f "$TARBALL" ] || myci_die "${TARBALL} not found — run package.sh first"
+      "${NPM_CMD[@]}"
+      myci_log "published ${NPM_PACKAGE}@${NPM_VERSION} under dist-tag '${DIST_TAG}'"
+    fi
+  fi
+else
+  myci_log "local run — skipping npm publish (set NPM_DRY_RUN=1 to print the command)"
+fi
 
 myci_log "publish complete"

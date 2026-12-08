@@ -14,17 +14,38 @@ myci_log "packaging release artifacts (${MYCI_PROJECT})"
 mkdir -p release
 
 # ============================================================
-# CUSTOMIZE — copy this repo's shippable artifacts into release/.
-# Examples:
-#   Binaries:         cp build/bin/mytool release/
-#   Python packages:  cp dist/*.whl dist/*.tar.gz release/
-#   Archives:         tar -czf release/${MYCI_PROJECT}.tar.gz -C build/out .
-#   Docker images:    docker save image:tag > release/image.tar
+# CUSTOMIZE — pi-freehand-ext ships one npm tarball (D28).
+# package.json holds the train version X.Y.Z; the release/tag version is
+# stamped in for the pack only, then package.json and package-lock.json are
+# restored from git, so the committed files never change.
 # ============================================================
-if [ -d dist ]; then
-  myci_log "copying artifacts from dist/"
-  cp -r dist/* release/ 2>/dev/null || true
+VERSION="${RELEASE_VERSION:-${MYCI_TAG:-}}"
+VERSION="${VERSION#v}"
+[ -n "$VERSION" ] || myci_die "no release version (set RELEASE_VERSION, or run on a tag build)"
+
+TRAIN_VERSION="$(node -p "require('./package.json').version")"
+CORE="${VERSION%%-*}"
+CORE="${CORE%%+*}"
+if [ "$CORE" != "$TRAIN_VERSION" ]; then
+  myci_die "X.Y.Z mismatch: release version ${VERSION} has core ${CORE}, but package.json version is ${TRAIN_VERSION}"
 fi
+
+restore_manifests() {
+  git checkout -- package.json package-lock.json
+}
+trap restore_manifests EXIT
+
+myci_log "stamping version ${VERSION} (package.json train ${TRAIN_VERSION})"
+npm version "$VERSION" --no-git-tag-version --allow-same-version >/dev/null
+
+rm -f release/*.tgz
+npm pack --pack-destination release/
+restore_manifests
+trap - EXIT
+
+TARBALL="release/pi-freehand-ext-${VERSION}.tgz"
+[ -f "$TARBALL" ] || myci_die "expected ${TARBALL} after npm pack"
+myci_log "packed ${TARBALL}"
 
 # Standard release papers ride along when present.
 for file in README.md LICENSE CHANGELOG.md RELEASE_CHANGELOG.md VERSION; do
