@@ -1,0 +1,46 @@
+{
+  "name": "pi-freehand-ext",
+  "version": "0.1.0",
+  "description": "pi extension: freehand mode",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Molin-L/pi-freehand-ext.git"
+  },
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test \"test/unit/**/*.test.ts\"",
+    "test:smoke": "node --test \"test/smoke/**/*.test.ts\"",
+    "check:budget": "node scripts/check-budget.ts",
+    "check:tokens": "node scripts/check-tokens.ts",
+    "check:pack": "node scripts/check-pack.ts",
+    "verify": "npm run typecheck && npm run test:unit && npm run test:smoke && npm run check:budget && npm run check:tokens && npm run check:pack"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.0.0",
+    "@types/node": "26.6.11",
+    "typebox": "1.3.27",
+    "typescript": "7.0.2"
+  }
+}
