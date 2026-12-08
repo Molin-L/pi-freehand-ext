@@ -2,7 +2,7 @@
 
 A [pi](https://pi.dev) extension that brings the [FreeHand](https://github.com/microsoft/FreeHand) minimal-harness design to pi, without replacing pi.
 
-> **Status:** design stage. See the PRD for requirements. Nothing is implemented yet.
+> **Status:** M1 implemented: the mode switch, the minimal prompt, the `bash` tool with timeout, detached jobs and output cap, and the meter. `context_edit`, the overflow policy and per-turn run log records come with M2. See [docs/PRD.md](docs/PRD.md) for requirements.
 
 ## Why
 
@@ -26,15 +26,34 @@ When the mode is off, the extension has no effect. Provider requests are byte-id
 - Providers: Anthropic, OpenAI
 - Frontier models only. Lower-tier models should keep the default pi setup.
 
-> **Safety:** the extension adds no sandbox. Use it only in sandboxes or trusted folders.
+> **Safety:** the extension adds no sandbox. With the mode on, the model runs any shell command through `bash`, and detached jobs keep running until the session ends. Use it only in sandboxes or trusted folders.
 
-## Usage
+## Install
 
-Turn the mode on or off with a CLI flag, a slash command, or the `mode` settings key. An unattended runner selects the mode for each run through the settings key.
+```sh
+pi install npm:pi-freehand-ext
+```
+
+## Mode switch
+
+The mode is off by default. Four sources set it; the first one that is set wins:
+
+1. **Slash command** in the session: `/freehand on`, `/freehand off`, `/freehand status`. A change applies from the next provider request.
+2. **CLI flag:** `pi --freehand on` or `pi --freehand off`.
+3. **Project settings:** `"freehand": {"mode": "on"}` in `<project>/.pi/settings.json`. pi reads project settings only for a trusted project (for example with `--approve`).
+4. **Global settings:** `"freehand": {"mode": "on"}` in `~/.pi/agent/settings.json` (or `$PI_CODING_AGENT_DIR/settings.json`).
+
+An unattended runner selects the mode for each run through the settings key or the flag. Each mode change, and the initial mode when it is on, is written to the run log as a `mode` record.
+
+**Switching off mid-session.** `/freehand off` restores the tool set that was active before the mode turned on and pi's own system prompt, and the meter stops. pi cannot unregister a tool, so our `bash` stays in place of the built-in `bash` for the rest of the session. pi's default prompt then no longer lists `bash`, because our tool has no prompt snippet. Start a new session to get the built-in `bash` back.
 
 ## Configuration
 
-One settings file. A project-level file overrides the global file.
+All keys go in a `freehand` object in pi's `settings.json`. Project settings override global settings.
+
+```json
+{ "freehand": { "mode": "on", "timeout_ceiling_s": 600 } }
+```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
@@ -44,7 +63,7 @@ One settings file. A project-level file overrides the global file.
 | `output_cap_bytes` | `32768` | Output kept in a bash result |
 | `meter_top_n` | `5` | Largest entries listed in the meter |
 | `overflow_policy` | `compact` | `compact` or `fail` |
-| `log_path` | session folder | Location of the JSONL run log |
+| `log_path` | session folder | Directory of the JSONL run log `<session-id>.freehand.jsonl`. Without a session file and without `log_path`, no run log is written. |
 
 ## Evaluation
 
