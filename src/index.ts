@@ -1,9 +1,10 @@
-// Freehand mode wiring (FR-1..FR-6, FR-11). Inert while the mode is off (D17):
+// Freehand mode wiring (FR-1..FR-12). Inert while the mode is off (D17):
 // load registers only the flag, the command and handlers that return undefined.
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ProjectedSessionEntry, SessionBoundaryDraft } from "@earendil-works/pi-coding-agent";
 import { createBashTool, createJobs, type Jobs } from "./bash.ts";
+import { createEditTool } from "./edits.ts";
 import { loadConfig, renderPrompt, resolveMode, type LoadedConfig, type ModeSource } from "./config.ts";
 import { createRunLog, type RunLog } from "./log.ts";
 import { createMeter, type Meter } from "./meter.ts";
@@ -14,6 +15,12 @@ export default function freehand(pi: ExtensionAPI): void {
   let cfg: LoadedConfig | undefined;
   let mode: Mode = "off";
   let jobs: Jobs | undefined;
+  let bash: ReturnType<typeof createBashTool> | undefined;
+  let edits: ReturnType<typeof createEditTool> | undefined;
+  let entries: ProjectedSessionEntry[] = []; // latest turn_end context, read by context_edit
+  let overflows = 0; // overflow records since the last turn record
+  let overflow: "compact" | "fail" | undefined; // shown in the next meter
+  let seen = { timeouts: 0, jobs: 0 }; // bash counters at the last turn record
   let saved: string[] | undefined;
   let runLog: RunLog | undefined;
   let meter: Meter | undefined;
@@ -29,19 +36,23 @@ export default function freehand(pi: ExtensionAPI): void {
 
   function enable(ctx: ExtensionContext): void {
     if (!cfg) return;
+    if (mode !== "on") saved = pi.getActiveTools(); // before our registerTool calls
     if (!jobs) {
       // D12, D17: our bash is registered the first time the mode turns on, and stays (D7).
       const created = createJobs();
       jobs = created;
       const id = sessionId;
-      pi.registerTool(createBashTool({
+      bash = createBashTool({
         timeoutCeilingS: cfg.timeout_ceiling_s, outputCapBytes: cfg.output_cap_bytes,
         outDir: () => join(tmpdir(), "freehand", id), jobs: created,
-      }).tool);
+      });
+      pi.registerTool(bash.tool);
+      // D13, D20: the M0 spike showed replace on an assistant entry with tool calls breaks pairing.
+      edits = createEditTool({ getEntries: () => entries, replaceAssistantWithToolCalls: false });
+      pi.registerTool(edits.tool);
       process.once("exit", killJobs); // D21
     }
-    if (mode !== "on") saved = pi.getActiveTools();
-    pi.setActiveTools(["bash"]); // D4; F11 adds context_edit
+    pi.setActiveTools(["bash", "context_edit"]); // D4
     if (!runLog) {
       // D22: session folder, or log_path; no file and one notice when neither exists.
       const file = ctx.sessionManager.getSessionFile();
@@ -100,19 +111,50 @@ export default function freehand(pi: ExtensionAPI): void {
   });
 
   pi.on("turn_end", (event, ctx) => {
-    if (mode !== "on" || !meter || !jobs) return undefined;
+    if (mode !== "on" || !meter || !jobs || !bash || !edits) return undefined;
     turn += 1;
+    entries = event.context.contextEntries;
+    const queued = edits.drain(); // D13: drafts apply from the next request
+    for (const d of queued.drafts) meter.forget(d.targetId);
     const msg = event.message;
     const usage = msg.role === "assistant"
       ? { input: msg.usage.input, output: msg.usage.output, cacheRead: msg.usage.cacheRead, cacheWrite: msg.usage.cacheWrite, cost: msg.usage.cost.total }
       : undefined;
     const reading = meter.measure({
-      entries: event.context.contextEntries.filter((e) => e.messages.length > 0).map((e) => ({ id: e.sourceEntry.id, messages: e.messages })),
-      usage, contextWindow: ctx.model?.contextWindow ?? 0, turn, startedAt, now: Date.now(), jobsRunning: jobs.running(),
+      entries: entries.filter((e) => e.messages.length > 0).map((e) => ({ id: e.sourceEntry.id, messages: e.messages })),
+      usage, contextWindow: ctx.model?.contextWindow ?? 0, turn, startedAt, now: Date.now(), jobsRunning: jobs.running(), overflow,
     });
-    if (event.toolResults.length === 0) return undefined; // usage still counted above
-    // D18: one custom_message at the end, once per turn with tool results.
-    return { entries: [{ type: "custom_message", customType: "freehand-meter", content: meter.render(reading), display: true }] };
+    const now = { timeouts: bash.timeoutCount(), jobs: jobs.startedCount() };
+    runLog?.append({ // D36
+      type: "turn", ts: new Date().toISOString(), session_id: sessionId, turn,
+      provider: ctx.model?.provider ?? "", model: ctx.model?.id ?? "",
+      input_tokens: usage?.input ?? 0, output_tokens: usage?.output ?? 0, cached_tokens: usage?.cacheRead ?? 0,
+      cache_write_tokens: usage?.cacheWrite ?? 0, cost_usd: usage?.cost ?? 0, context_tokens: reading.used,
+      edits: queued.count, edit_tokens_removed: queued.tokensRemoved, timeouts: now.timeouts - seen.timeouts,
+      jobs_started: now.jobs - seen.jobs, jobs_running: reading.jobs, overflows,
+    });
+    seen = now;
+    overflows = 0;
+    // D18: one custom_message at the end, once per turn with tool results; edits go before it.
+    const out: SessionBoundaryDraft[] = [...queued.drafts];
+    if (event.toolResults.length > 0) {
+      out.push({ type: "custom_message", customType: "freehand-meter", content: meter.render(reading), display: true });
+      overflow = undefined;
+    }
+    return out.length > 0 ? { entries: out } : undefined;
+  });
+
+  pi.on("session_before_compact", (event, ctx) => {
+    if (mode !== "on" || !cfg || event.reason === "manual") return undefined; // D15
+    if (event.reason === "threshold") return { cancel: true };
+    const policy = cfg.overflow_policy;
+    runLog?.append({ type: "overflow", ts: new Date().toISOString(), session_id: sessionId, turn, policy });
+    overflows += 1;
+    overflow = policy;
+    if (policy === "compact") return undefined; // pi compacts once (D8)
+    ctx.ui.notify("freehand: context overflow with overflow_policy fail; stopping the run", "error");
+    ctx.shutdown();
+    return { cancel: true };
   });
 
   pi.on("session_shutdown", () => {
