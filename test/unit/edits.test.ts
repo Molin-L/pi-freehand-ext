@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ProjectedSessionEntry } from "@earendil-works/pi-coding-agent";
-import { planEdit, type EditRequest } from "../../src/edits.ts";
+import { createEditTool, planEdit, type EditRequest } from "../../src/edits.ts";
 
 // Synthetic projection: task, assistant with two bash calls, their results, a later user turn,
 // a plain assistant reply, a meter custom message and a state-only entry.
@@ -90,14 +90,33 @@ test("replace on a user or a tool-result entry writes one replacement", () => {
 test("replace on an assistant with tool calls is refused, as the M0 spike requires", () => {
   const p = planEdit(entries(), { id: "a1", op: "replace", text: "summary" }, strict);
   assert.ok("error" in p && /tool calls/.test(p.error));
+  const tool = createEditTool({ getEntries: entries, ...strict });
+  return assert.rejects(tool.tool.execute("t", { id: "a1", op: "replace", text: "x" }, undefined, undefined, {} as never), /tool calls/)
+    .then(() => assert.deepEqual(tool.drain().drafts, []));
 });
 
-test("edits on the system message, the task, an unknown id or a state entry error and queue nothing", () => {
+test("edits on the system message, the task, an unknown id or a state entry error and queue nothing", async () => {
   const sys = { sourceEntry: { type: "message", id: "s0", parentId: null, timestamp: "", message: { role: "system", content: "x" } }, messages: [{ role: "system", content: "x" }] };
   const es = [sys as unknown as ProjectedSessionEntry, ...entries()];
+  const tool = createEditTool({ getEntries: () => es, ...strict });
   for (const id of ["s0", "u1", "nope", "mc"]) {
     for (const op of ["omit", "replace", "restore"] as const) {
       assert.ok("error" in planEdit(es, { id, op, text: "t" }, strict), `${op} ${id}`);
+      await assert.rejects(tool.tool.execute("t", { id, op, text: "t" }, undefined, undefined, {} as never));
     }
   }
+  assert.deepEqual(tool.drain(), { drafts: [], tokensRemoved: 0, count: 0 });
+});
+
+test("drain returns the queued drafts once, with the tokens they remove", async () => {
+  const tool = createEditTool({ getEntries: entries, ...strict });
+  assert.equal(tool.tool.name, "context_edit");
+  const r = await tool.tool.execute("t", { id: "a1", op: "omit" }, undefined, undefined, {} as never);
+  assert.deepEqual(r.content, [{ type: "text", text: "queued: 3 edit(s), applies from the next request" }]);
+  await tool.tool.execute("t", { id: "u2", op: "omit" }, undefined, undefined, {} as never);
+  const d = tool.drain();
+  assert.deepEqual(d.drafts.map((x) => x.targetId), ["a1", "r1", "r2", "u2"]);
+  assert.equal(d.count, 2);
+  assert.equal(d.tokensRemoved, plan({ id: "a1", op: "omit" }).tokensRemoved + plan({ id: "u2", op: "omit" }).tokensRemoved);
+  assert.deepEqual(tool.drain(), { drafts: [], tokensRemoved: 0, count: 0 });
 });

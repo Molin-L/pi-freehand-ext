@@ -1,11 +1,22 @@
 // context_edit (FR-7..FR-9, D13, D14, D20): validate an omit/replace/restore request
 // against the projected entries and plan pi context_edit drafts that keep tool-call
 // pairs valid. Drafts are queued here and returned from turn_end by index.ts.
-import type { ContextEditEntryDraft, ProjectedSessionEntry } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ContextEditEntryDraft, type ProjectedSessionEntry, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 export type EditOp = "omit" | "replace" | "restore";
 export interface EditRequest { id: string; op: EditOp; text?: string }
 export type EditPlan = { drafts: ContextEditEntryDraft[]; tokensRemoved: number } | { error: string };
+
+export const EDIT_PARAMS = Type.Object({
+  id: Type.String({ description: "Session entry id to edit, as shown by the meter." }),
+  op: Type.Union([Type.Literal("omit"), Type.Literal("replace"), Type.Literal("restore")], { description: "omit, replace or restore." }),
+  text: Type.Optional(Type.String({ description: "Replacement text; required for replace." })),
+});
+
+export const EDIT_DESCRIPTION =
+  "Edit the context of the next requests: omit or replace an earlier entry by id, or restore its original content. " +
+  "Omitting a tool call also omits its results. The raw history stays on disk.";
 
 type Raw = { id: string; type: string; content?: unknown; message?: { role: string; content: unknown; toolCallId?: string; toolName?: string } };
 type Content = NonNullable<ContextEditEntryDraft["replacement"]>["content"];
@@ -63,4 +74,39 @@ export function planEdit(entries: ProjectedSessionEntry[], req: EditRequest, opt
     planned = [edit(target, { content: content as Content })];
   }
   return { drafts: planned.map((p) => p.draft), tokensRemoved: planned.reduce((n, p) => n + p.removed, 0) };
+}
+
+export interface EditQueue { drafts: ContextEditEntryDraft[]; tokensRemoved: number; count: number }
+
+export function createEditTool(opts: { getEntries: () => ProjectedSessionEntry[]; replaceAssistantWithToolCalls: boolean }): {
+  tool: ToolDefinition;
+  drain(): EditQueue;
+} {
+  let queue: EditQueue = { drafts: [], tokensRemoved: 0, count: 0 };
+  const tool = defineTool({
+    name: "context_edit",
+    label: "context_edit",
+    description: EDIT_DESCRIPTION,
+    parameters: EDIT_PARAMS,
+    async execute(_id, params) {
+      const plan = planEdit(opts.getEntries(), params, { replaceAssistantWithToolCalls: opts.replaceAssistantWithToolCalls });
+      if ("error" in plan) throw new Error(plan.error);
+      queue.drafts.push(...plan.drafts);
+      queue.tokensRemoved += plan.tokensRemoved;
+      queue.count += 1;
+      const n = plan.drafts.length;
+      return {
+        content: [{ type: "text", text: `queued: ${n} edit(s), applies from the next request` }],
+        details: { drafts: n, tokensRemoved: plan.tokensRemoved },
+      };
+    },
+  });
+  return {
+    tool,
+    drain() {
+      const out = queue;
+      queue = { drafts: [], tokensRemoved: 0, count: 0 };
+      return out;
+    },
+  };
 }
