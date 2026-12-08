@@ -12,7 +12,7 @@ test("load registers only the flag, the command and the handlers, and no tool (D
   }) as ExtensionAPI;
   assert.equal(freehand(pi), undefined);
   assert.deepEqual(calls.sort(), [
-    "on:before_agent_start", "on:session_shutdown", "on:session_start", "on:turn_end",
+    "on:before_agent_start", "on:session_before_compact", "on:session_shutdown", "on:session_start", "on:turn_end",
     "registerCommand:freehand", "registerFlag:freehand",
   ]);
 });
