@@ -1,0 +1,5 @@
+[verify]
+commands = ["npm ci", "npm run verify"]
+
+[branch]
+prefix = "pre-release"
