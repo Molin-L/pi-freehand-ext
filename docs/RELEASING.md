@@ -32,6 +32,11 @@ Rules the scripts enforce:
   without running it: `NPM_DRY_RUN=1 RELEASE_VERSION=0.1.0-rc.1
   ci/scripts/publish.sh`.
 
+npm trusted publishing checks `repository.url` in `package.json`
+(`git+https://github.com/Molin-L/pi-freehand-ext.git`) against the GitHub
+repository the workflow runs in. Keep the two in step; a mismatch makes the
+publish fail with E422.
+
 ## Manual steps
 
 These are one-time steps for a maintainer. CI never attempts them.

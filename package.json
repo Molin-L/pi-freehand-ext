@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "pi extension: freehand mode",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Molin-L/pi-freehand-ext.git"
+  },
   "type": "module",
   "keywords": [
     "pi-package"
