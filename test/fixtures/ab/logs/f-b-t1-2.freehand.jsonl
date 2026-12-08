@@ -1,0 +1,4 @@
+{"type":"mode","ts":"2026-12-01T14:00:00.000Z","session_id":"f-b-t1-2","turn":0,"from":"off","to":"on","source":"flag"}
+{"type":"turn","ts":"2026-12-01T14:00:01.000Z","session_id":"f-b-t1-2","turn":1,"provider":"p","model":"frontier-1","input_tokens":1000,"output_tokens":100,"cached_tokens":3000,"cache_write_tokens":500,"cost_usd":0.5,"context_tokens":4500,"edits":0,"edit_tokens_removed":0,"timeouts":0,"jobs_started":1,"jobs_running":0,"overflows":0}
+{"type":"turn","ts":"2026-12-01T14:00:02.000Z","session_id":"f-b-t1-2","turn":2,"provider":"p","model":"frontier-1","input_tokens":1000,"output_tokens":100,"cached_tokens":3000,"cache_write_tokens":500,"cost_usd":0.5,"context_tokens":4500,"edits":0,"edit_tokens_removed":0,"timeouts":0,"jobs_started":1,"jobs_running":0,"overflows":0}
+{"type":"mode","ts":"2026-12-01T14:00:01.000Z","session_id":"f-b-t1-2","turn":1,"from":"on","to":"off","source":"command"}

@@ -1,0 +1,9 @@
+{"task":"t1","model":"frontier-1","arm":"A","repeat":1,"pass":true,"session_file":"sessions/f-a-t1-1.jsonl"}
+{"task":"t2","model":"frontier-1","arm":"A","repeat":1,"pass":true,"session_file":"sessions/f-a-t2-1.jsonl"}
+{"task":"t1","model":"frontier-1","arm":"B","repeat":1,"pass":true,"session_file":"sessions/f-b-t1-1.jsonl","run_log":"logs/f-b-t1-1.freehand.jsonl"}
+{"task":"t2","model":"frontier-1","arm":"B","repeat":1,"pass":true,"session_file":"sessions/f-b-t2-1.jsonl","run_log":"logs/f-b-t2-1.freehand.jsonl"}
+{"task":"t1","model":"frontier-1","arm":"B","repeat":2,"pass":false,"session_file":"sessions/f-b-t1-2.jsonl","run_log":"logs/f-b-t1-2.freehand.jsonl"}
+{"task":"t1","model":"control-1","arm":"A","repeat":1,"pass":true,"session_file":"sessions/c-a-t1-1.jsonl"}
+{"task":"t2","model":"control-1","arm":"A","repeat":1,"pass":true,"session_file":"sessions/c-a-t2-1.jsonl"}
+{"task":"t1","model":"control-1","arm":"B","repeat":1,"pass":true,"session_file":"sessions/c-b-t1-1.jsonl","run_log":"logs/c-b-t1-1.freehand.jsonl"}
+{"task":"t2","model":"control-1","arm":"B","repeat":1,"pass":false,"session_file":"sessions/c-b-t2-1.jsonl","run_log":"logs/c-b-t2-1.freehand.jsonl"}
