@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { ProjectedSessionEntry } from "@earendil-works/pi-coding-agent";
+import { planEdit, type EditRequest } from "../../src/edits.ts";
+
+// Synthetic projection: task, assistant with two bash calls, their results, a later user turn,
+// a plain assistant reply, a meter custom message and a state-only entry.
+function msg(id: string, message: Record<string, unknown>): ProjectedSessionEntry {
+  return { sourceEntry: { type: "message", id, parentId: null, timestamp: "", message }, messages: [message] } as unknown as ProjectedSessionEntry;
+}
+const calls = [
+  { type: "text", text: "running two commands" },
+  { type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } },
+  { type: "toolCall", id: "c2", name: "bash", arguments: { command: "cat README.md" } },
+];
+const out1 = [{ type: "text", text: "a\nb\nc\n".repeat(50) }];
+const out2 = [{ type: "text", text: "# readme\n" }];
+function entries(): ProjectedSessionEntry[] {
+  return [
+    msg("u1", { role: "user", content: "fix the bug", timestamp: 0 }),
+    msg("a1", { role: "assistant", content: calls }),
+    msg("r1", { role: "toolResult", toolCallId: "c1", toolName: "bash", content: out1, isError: false }),
+    msg("r2", { role: "toolResult", toolCallId: "c2", toolName: "bash", content: out2, isError: false }),
+    msg("u2", { role: "user", content: "also run tests", timestamp: 1 }),
+    msg("a2", { role: "assistant", content: [{ type: "text", text: "done" }] }),
+    { sourceEntry: { type: "custom_message", id: "m1", parentId: null, timestamp: "", customType: "freehand-meter", content: "[meter] ctx 1k", display: true }, messages: [{ role: "custom", content: "[meter] ctx 1k" }] },
+    { sourceEntry: { type: "model_change", id: "mc", parentId: null, timestamp: "" }, messages: [] },
+  ] as unknown as ProjectedSessionEntry[];
+}
+const strict = { replaceAssistantWithToolCalls: false };
+function plan(req: EditRequest, es = entries(), opts = strict) {
+  const p = planEdit(es, req, opts);
+  if ("error" in p) assert.fail(p.error);
+  return p;
+}
+const tok = (x: unknown) => Math.ceil(JSON.stringify(x).length / 4);
+/** Projection as pi would show it after the drafts apply. */
+function apply(es: ProjectedSessionEntry[], drafts: ReturnType<typeof plan>["drafts"]): ProjectedSessionEntry[] {
+  return es.map((e) => {
+    const d = drafts.find((x) => x.targetId === e.sourceEntry.id);
+    if (!d) return e;
+    const m = e.messages[0] as Record<string, unknown>;
+    return { ...e, messages: d.replacement === null ? [] : [{ ...m, content: d.replacement.content }] } as ProjectedSessionEntry;
+  });
+}
+
+test("omit on a tool result writes one D20 stub replacement", () => {
+  const p = plan({ id: "r1", op: "omit" });
+  const n = tok([entries()[2]!.messages[0]]);
+  const stub = `[omitted r1: bash result, ${n} tokens; context_edit restore r1 brings it back]`;
+  assert.deepEqual(p.drafts, [{ type: "context_edit", targetId: "r1", replacement: { content: [{ type: "text", text: stub }] } }]);
+  assert.equal(p.tokensRemoved, n - tok([{ type: "text", text: stub }]));
+  assert.ok(p.tokensRemoved > 0);
+});
+
+test("omit on an assistant with two tool calls writes three null edits in one batch", () => {
+  const p = plan({ id: "a1", op: "omit" });
+  assert.deepEqual(p.drafts.map((d) => [d.targetId, d.replacement]), [["a1", null], ["r1", null], ["r2", null]]);
+  const es = entries();
+  assert.equal(p.tokensRemoved, tok(es[1]!.messages) + tok(es[2]!.messages) + tok(es[3]!.messages));
+});
+
+test("restore brings back the raw content of each target", () => {
+  const es = entries();
+  const omittedPair = apply(es, plan({ id: "a1", op: "omit" }).drafts);
+  const pair = plan({ id: "a1", op: "restore" }, omittedPair);
+  assert.deepEqual(pair.drafts, [
+    { type: "context_edit", targetId: "a1", replacement: { content: calls } },
+    { type: "context_edit", targetId: "r1", replacement: { content: out1 } },
+    { type: "context_edit", targetId: "r2", replacement: { content: out2 } },
+  ]);
+  assert.ok(pair.tokensRemoved < 0);
+  // A result whose call is omitted restores with its call, so no result is left alone.
+  assert.deepEqual(plan({ id: "r2", op: "restore" }, omittedPair).drafts.map((d) => d.targetId), ["a1", "r1", "r2"]);
+  const stubbed = apply(es, plan({ id: "r1", op: "omit" }).drafts);
+  assert.deepEqual(plan({ id: "r1", op: "restore" }, stubbed).drafts, [{ type: "context_edit", targetId: "r1", replacement: { content: out1 } }]);
+  assert.deepEqual(plan({ id: "u2", op: "restore" }).drafts, [{ type: "context_edit", targetId: "u2", replacement: { content: "also run tests" } }]);
+  assert.deepEqual(plan({ id: "m1", op: "restore" }).drafts, [{ type: "context_edit", targetId: "m1", replacement: { content: "[meter] ctx 1k" } }]);
+});
+
+test("replace on a user or a tool-result entry writes one replacement", () => {
+  assert.deepEqual(plan({ id: "u2", op: "replace", text: "run tests" }).drafts, [{ type: "context_edit", targetId: "u2", replacement: { content: "run tests" } }]);
+  assert.deepEqual(plan({ id: "r1", op: "replace", text: "3 files" }).drafts, [
+    { type: "context_edit", targetId: "r1", replacement: { content: [{ type: "text", text: "3 files" }] } },
+  ]);
+  assert.deepEqual(plan({ id: "a2", op: "replace", text: "ok" }).drafts, [{ type: "context_edit", targetId: "a2", replacement: { content: [{ type: "text", text: "ok" }] } }]);
+  assert.ok("error" in planEdit(entries(), { id: "r1", op: "replace" }, strict));
+});
+
+test("replace on an assistant with tool calls is refused, as the M0 spike requires", () => {
+  const p = planEdit(entries(), { id: "a1", op: "replace", text: "summary" }, strict);
+  assert.ok("error" in p && /tool calls/.test(p.error));
+});
+
+test("edits on the system message, the task, an unknown id or a state entry error and queue nothing", () => {
+  const sys = { sourceEntry: { type: "message", id: "s0", parentId: null, timestamp: "", message: { role: "system", content: "x" } }, messages: [{ role: "system", content: "x" }] };
+  const es = [sys as unknown as ProjectedSessionEntry, ...entries()];
+  for (const id of ["s0", "u1", "nope", "mc"]) {
+    for (const op of ["omit", "replace", "restore"] as const) {
+      assert.ok("error" in planEdit(es, { id, op, text: "t" }, strict), `${op} ${id}`);
+    }
+  }
+});
